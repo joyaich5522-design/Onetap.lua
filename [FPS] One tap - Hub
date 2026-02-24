@@ -1,0 +1,177 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- --- CONFIG (NO CHANGES) ---
+local Config = {
+    Aimbot = false,
+    ESP = false,
+    Tracers = false,
+    FOVRadius = 100 
+}
+
+-- --- UI SETUP ---
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "OneTapHub_Final_V7"
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false 
+
+-- Center FOV Circle (NO CHANGES)
+local FOVFrame = Instance.new("Frame")
+FOVFrame.Size = UDim2.new(0, Config.FOVRadius * 2, 0, Config.FOVRadius * 2)
+FOVFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+FOVFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+FOVFrame.BackgroundColor3 = Color3.fromRGB(0, 255, 255)
+FOVFrame.BackgroundTransparency = 0.9
+FOVFrame.Visible = false
+FOVFrame.Parent = ScreenGui
+Instance.new("UICorner", FOVFrame).CornerRadius = UDim.new(1, 0)
+
+-- Main Frame
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0, 240, 0, 320)
+Main.Position = UDim2.new(0.05, 0, 0.3, 0)
+Main.BackgroundColor3 = Color3.fromRGB(0, 255, 255) 
+Main.Active = true
+Main.Draggable = true 
+Main.Visible = true -- Controlled by the toggle
+Main.Parent = ScreenGui
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 20)
+
+-- --- NEW OPEN/CLOSE TOGGLE ---
+local CloseOpenBtn = Instance.new("TextButton")
+CloseOpenBtn.Size = UDim2.new(0, 60, 0, 30)
+CloseOpenBtn.Position = UDim2.new(0, 10, 0, 10) -- Top left corner
+CloseOpenBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+CloseOpenBtn.Text = "HIDE"
+CloseOpenBtn.TextColor3 = Color3.fromRGB(0, 255, 255)
+CloseOpenBtn.Font = Enum.Font.GothamBold
+CloseOpenBtn.TextSize = 12
+CloseOpenBtn.Parent = ScreenGui
+Instance.new("UICorner", CloseOpenBtn).CornerRadius = UDim.new(0, 8)
+
+CloseOpenBtn.MouseButton1Click:Connect(function()
+    Main.Visible = not Main.Visible
+    CloseOpenBtn.Text = Main.Visible and "HIDE" or "SHOW"
+end)
+
+-- Titles (NO CHANGES)
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.Position = UDim2.new(0, 0, 0, 10)
+Title.Text = "[FPS] ONE TAP"
+Title.TextColor3 = Color3.fromRGB(30, 30, 30)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 20
+Title.BackgroundTransparency = 1
+Title.Parent = Main
+
+local SubNote = Instance.new("TextLabel")
+SubNote.Text = "- Hub"
+SubNote.Size = UDim2.new(1, 0, 0, 20)
+SubNote.Position = UDim2.new(0, 0, 0, 35)
+SubNote.TextColor3 = Color3.fromRGB(60, 60, 60)
+SubNote.BackgroundTransparency = 1
+SubNote.Parent = Main
+
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Size = UDim2.new(1, -20, 1, -85)
+Scroll.Position = UDim2.new(0, 10, 0, 75)
+Scroll.BackgroundTransparency = 1
+Scroll.BorderSizePixel = 0
+Scroll.CanvasSize = UDim2.new(0, 0, 1.5, 0)
+Scroll.Parent = Main
+Instance.new("UIListLayout", Scroll).Padding = UDim.new(0, 10)
+
+-- --- HELPER ---
+local function CreateToggle(name, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 45)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    btn.Text = name .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(0, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.Parent = Scroll
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+    
+    local enabled = false
+    btn.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        btn.Text = name .. (enabled and ": ON" or ": OFF")
+        callback(enabled)
+    end)
+end
+
+-- --- TOGGLES ---
+CreateToggle("Aimbot", function(v) Config.Aimbot = v FOVFrame.Visible = v end)
+CreateToggle("Highlight", function(v) Config.ESP = v end)
+CreateToggle("Tracer Lines", function(v) Config.Tracers = v end)
+
+-- --- CORE LOOP (NO CHANGES) ---
+RunService.RenderStepped:Connect(function()
+    local myChar = LocalPlayer.Character
+    local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    
+    local closestTarget = nil
+    local shortestDist = Config.FOVRadius
+
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local char = p.Character
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+
+            -- Highlight (ESP)
+            local h = char:FindFirstChild("OneTapESP")
+            if Config.ESP then
+                if not h then
+                    h = Instance.new("Highlight")
+                    h.Name = "OneTapESP"
+                    h.Parent = char
+                end
+                h.FillColor = Color3.fromRGB(0, 255, 255)
+                h.OutlineColor = Color3.new(1, 1, 1)
+                h.FillTransparency = 0.5
+            else
+                if h then h:Destroy() end
+            end
+
+            -- Tracers
+            local tracer = char:FindFirstChild("TracerLine")
+            if Config.Tracers and myHRP and hrp then
+                if not tracer then
+                    tracer = Instance.new("Beam", char)
+                    tracer.Name = "TracerLine"
+                    tracer.Width0, tracer.Width1 = 0.05, 0.05
+                    tracer.Color = ColorSequence.new(Color3.fromRGB(0, 255, 255))
+                    local a0 = Instance.new("Attachment", myHRP)
+                    local a1 = Instance.new("Attachment", hrp)
+                    tracer.Attachment0, tracer.Attachment1 = a0, a1
+                end
+            elseif tracer then tracer:Destroy() end
+
+            -- Aimbot 
+            if Config.Aimbot and hrp then
+                local pos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+                if onScreen then
+                    local dist = (Vector2.new(pos.X, pos.Y) - Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)).Magnitude
+                    if dist < shortestDist then
+                        local params = RaycastParams.new()
+                        params.FilterDescendantsInstances = {myChar, char}
+                        params.FilterType = Enum.RaycastFilterType.Exclude
+                        if not workspace:Raycast(Camera.CFrame.Position, (hrp.Position - Camera.CFrame.Position), params) then
+                            closestTarget = hrp
+                            shortestDist = dist
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if closestTarget then
+        Camera.CFrame = CFrame.new(Camera.CFrame.Position, closestTarget.Position)
+    end
+end)
+
